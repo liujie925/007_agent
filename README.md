@@ -53,7 +53,7 @@
 ## 从零复现（新环境）
 
 需要：Linux + NVIDIA GPU（开发机为 RTX 4090，驱动 570 / CUDA 12.8），以及 `git`、`cmake>=3.18`、`ninja`、`gcc`（C++17）、`xmake>=3.1.2`、`python3.10+`。
-`mypy`、`pytest` 等测试依赖走系统 Python；`httpx`/`pyyaml`/`jsonschema` 为 Agent 运行依赖。
+Agent 运行依赖 `httpx`、`pyyaml`、`jsonschema`、`pytest`（系统 Python 环境提供）；InfiniLM 构建依赖 `pybind11==3.0.4`（`install.sh` 自动安装到 `.venv`）。
 
 ```bash
 # 1) 获取本仓库
