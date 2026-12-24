@@ -1,0 +1,28 @@
+# Platform profile: how to build / test / benchmark InfiniLM on this platform.
+# Platform-specific values live ONLY here; agent code never hardcodes a device.
+name: nvidia
+description: NVIDIA CUDA platform (RTX 4090, CUDA 12.8)
+device: nvidia                     # passed to InfiniLM --device
+python: "{env_root}/.venv/bin/python"  # python that has the workspace InfiniLM installed
+env:
+  CUDA_VISIBLE_DEVICES: "0"
+  INFINI_ROOT: "{env_root}/infini_stack"
+  INFINILM_CXX11_ABI: "1"
+build:
+  script: "{project}/scripts/build_infinilm.sh"
+  timeout_s: 1800
+  env:
+    XMAKE_JOBS: "8"
+# Fine-grained profiling backend (NVIDIA Nsight Systems / Nsight Compute).
+profiler:
+  backend: nvidia
+  nsys: nsys
+  ncu: ncu
+  ncu_launch_count: 30        # kernels to instrument with ncu (replay cost grows fast)
+  ncu_launch_skip: 0
+  capabilities: [engine_timing, nsys, ncu]
+# Hardware constants used by the deterministic bottleneck diagnoser.
+hardware:
+  gpu: "NVIDIA GeForce RTX 4090"
+  peak_memory_bw_gbs: 1008    # theoretical GDDR6X peak bandwidth (GB/s)
+  realistic_bw_ratio: 0.8     # achievable fraction of peak used for roofline

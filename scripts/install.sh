@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# 007_agent one-shot environment installer.
+#
+# The agent project (this directory) holds only agent code/config/memory;
+# everything runtime-related is installed into $ENV_ROOT
+# (default: sibling directory ../007_agent_env, override with AGENT_ENV_ROOT):
+#   $ENV_ROOT/
+#   ├── InfiniLM/        pinned upstream checkout (with submodules)
+#   ├── infini_stack/    installed InfiniRT / InfiniOps / InfiniCCL
+#   ├── build_infini/    InfiniCore build tree
+#   ├── .venv/           python venv with InfiniLM installed
+#   ├── vendor/wheels/   offline wheels (pybind11 3.0.4)
+#   ├── logs/            build logs
+#   └── api.txt          API key (optional, secret)
+#
+# Usage:
+#   PLATFORM=nvidia bash scripts/install.sh [--skip-stack] [--with-baseline]
+set -euo pipefail
+
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ENV_ROOT="${AGENT_ENV_ROOT:-$(dirname "$PROJECT_ROOT")/007_agent_env}"
+PLATFORM="${PLATFORM:-nvidia}"
+STACK_PREFIX="${INFINI_ROOT:-$ENV_ROOT/infini_stack}"
+INFINILM_REPO_URL="${INFINILM_REPO_URL:-https://github.com/InfiniTensor/InfiniLM.git}"
+INFINILM_BRANCH="${INFINILM_BRANCH:-main}"
+# Pinned upstream commit used for the baseline (override with INFINILM_COMMIT=""). If empty, clone branch HEAD.
+INFINILM_COMMIT="${INFINILM_COMMIT-1510c26127cefce87056cab15386e75e135e4aad}"
+SKIP_STACK=0
+WITH_BASELINE=0
+for arg in "$@"; do
+  case "$arg" in
+    --skip-stack) SKIP_STACK=1 ;;
+    --with-baseline) WITH_BASELINE=1 ;;
+    *) echo "unknown option: $arg" >&2; exit 2 ;;
+  esac
+done
+export AGENT_ENV_ROOT="$ENV_ROOT"
+
+log() { echo "[install] $*"; }
+
+# ---------------------------------------------------------------- 1. preflight
+for bin in git cmake ninja xmake gcc; do
+  command -v "$bin" >/dev/null 2>&1 || { echo "[install] missing required tool: $bin" >&2; exit 1; }
+done
+command -v python3 >/dev/null 2>&1 || { echo "[install] missing python3" >&2; exit 1; }
+if [ "$PLATFORM" = "nvidia" ]; then
+  [ -d /usr/local/cuda ] || echo "[install] warning: /usr/local/cuda not found (needed to build the NVIDIA stack)" >&2
+fi
+log "project_root=$PROJECT_ROOT env_root=$ENV_ROOT platform=$PLATFORM"
+mkdir -p "$ENV_ROOT" "$ENV_ROOT/logs"
+
+# ---------------------------------------------------------------- 2. InfiniLM checkout
+if [ ! -d "$ENV_ROOT/InfiniLM/.git" ]; then
+  log "cloning InfiniLM ($INFINILM_REPO_URL @ ${INFINILM_COMMIT:-$INFINILM_BRANCH}) into $ENV_ROOT/InfiniLM"
+  try=0
+  if [ -n "$INFINILM_COMMIT" ]; then
+    until (
+      rm -rf "$ENV_ROOT/InfiniLM" && mkdir -p "$ENV_ROOT/InfiniLM" &&
+      git -C "$ENV_ROOT/InfiniLM" init -q &&
+      git -C "$ENV_ROOT/InfiniLM" remote add origin "$INFINILM_REPO_URL" &&
+      git -C "$ENV_ROOT/InfiniLM" -c http.version=HTTP/1.1 fetch --depth 1 origin "$INFINILM_COMMIT" &&
+      git -C "$ENV_ROOT/InfiniLM" checkout -q FETCH_HEAD
+    ); do
+      try=$((try + 1)); [ "$try" -ge 3 ] && { echo "[install] git fetch of pinned commit failed" >&2; exit 1; }
+      sleep 3
+    done
+  else
+    until git -c http.version=HTTP/1.1 clone --depth 1 --branch "$INFINILM_BRANCH" "$INFINILM_REPO_URL" "$ENV_ROOT/InfiniLM"; do
+      try=$((try + 1)); [ "$try" -ge 3 ] && { echo "[install] git clone failed" >&2; exit 1; }
+      rm -rf "$ENV_ROOT/InfiniLM"
+      sleep 3
+    done
+  fi
+fi
+if [ ! -d "$ENV_ROOT/InfiniLM/third_party/InfiniCore/submodules/InfiniOps/src" ]; then
+  log "initializing InfiniLM submodules (pinned commits)"
+  git -C "$ENV_ROOT/InfiniLM" -c http.version=HTTP/1.1 submodule update --init --recursive --depth 1
+fi
+log "InfiniLM baseline commit: $(git -C "$ENV_ROOT/InfiniLM" rev-parse HEAD)"
+
+# ---------------------------------------------------------------- 3. venv
+VENV="$ENV_ROOT/.venv"
+VENV_PYTHON="$VENV/bin/python"
+if [ ! -x "$VENV_PYTHON" ]; then
+  log "creating venv ($VENV, --system-site-packages)"
+  python3 -m venv --system-site-packages "$VENV"
+fi
+
+# InfiniLM's pybind11 bindings require pybind11 3.0.4 (repo pins `pybind11 3.0.4`).
+if ! "$VENV_PYTHON" -c 'import pybind11; assert pybind11.__version__ == "3.0.4"' 2>/dev/null; then
+  log "installing pybind11==3.0.4 into venv"
+  WHEEL="$(ls "$ENV_ROOT"/vendor/wheels/pybind11-3.0.4*.whl 2>/dev/null | head -1 || true)"
+  if [ -n "$WHEEL" ]; then
+    "$VENV_PYTHON" -m pip install --no-deps --no-index "$WHEEL"
+  else
+    "$VENV_PYTHON" -m pip install --no-deps "pybind11==3.0.4"
+  fi
+fi
+
+# ---------------------------------------------------------------- 4. InfiniCore stack
+if [ "$SKIP_STACK" -eq 0 ]; then
+  if [ -f "$STACK_PREFIX/lib/libinfiniops.so" ] && [ -f "$STACK_PREFIX/lib/libinfinirt.so" ] && [ -f "$STACK_PREFIX/lib/libinfiniccl.so" ]; then
+    log "InfiniCore stack already installed at $STACK_PREFIX (use --skip-stack to skip this check)"
+  else
+    log "building InfiniCore stack into $STACK_PREFIX"
+    ENV_ROOT="$ENV_ROOT" PLATFORM="$PLATFORM" INFINI_ROOT="$STACK_PREFIX" \
+      bash "$PROJECT_ROOT/scripts/build_stack.sh" all
+  fi
+fi
+
+# ---------------------------------------------------------------- 5. InfiniLM build
+log "building InfiniLM workspace"
+PROJECT_ROOT="$PROJECT_ROOT" ENV_ROOT="$ENV_ROOT" WORKSPACE="$ENV_ROOT/InfiniLM" \
+  VENV_PYTHON="$VENV_PYTHON" INFINI_ROOT="$STACK_PREFIX" \
+  bash "$PROJECT_ROOT/scripts/build_infinilm.sh"
+
+# ---------------------------------------------------------------- 6. smoke check
+log "smoke check: import infinilm"
+"$VENV_PYTHON" -c "import infinilm, sys; print('[install] infinilm OK:', infinilm.__file__)"
+
+# ---------------------------------------------------------------- 7. optional baseline
+if [ "$WITH_BASELINE" -eq 1 ]; then
+  log "measuring baseline (golden outputs + performance)"
+  (cd "$PROJECT_ROOT" && python3 -m agent baseline)
+fi
+
+log "DONE"

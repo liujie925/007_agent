@@ -1,0 +1,26 @@
+# Platform profile: MetaX MACA (沐曦) edge platform.
+# Fill in the device/toolchain paths once the organizer's C550 environment is provided.
+name: metax
+description: MetaX MACA platform (e.g. C550)
+device: metax
+python: "{env_root}/.venv/bin/python"
+env:
+  INFINI_ROOT: "{env_root}/infini_stack"
+  INFINILM_CXX11_ABI: "1"
+build:
+  script: "{project}/scripts/build_infinilm.sh"
+  timeout_s: 1800
+  env:
+    XMAKE_JOBS: "8"
+# Fine-grained profiling backend.
+# Engine-level phase timing works on every platform. Vendor sampling tools are
+# plugged in via `profiler.vendor_cmd` (command template supporting {output_dir}
+# and {bench_cmd}); e.g. point it at the MACA profiler/timeline tool when the
+# C550 environment is available.
+profiler:
+  backend: metax
+  vendor_cmd: ""              # e.g. "<maca-profiler> --out {output_dir}/trace {bench_cmd}" once known
+  capabilities: [engine_timing, vendor]
+hardware:
+  gpu: "MetaX C550"
+  peak_memory_bw_gbs: 0       # set from the C550 datasheet when available

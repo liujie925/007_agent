@@ -1,0 +1,56 @@
+# Task configuration for one agent run.
+# Runtime environment (InfiniLM checkout, InfiniCore stack, venv, secrets) lives OUTSIDE
+# this project in env_root; override it with $AGENT_ENV_ROOT or this key.
+env_root: ../007_agent_env
+name: qwen3-0.6b-decode-optimization
+repo: "{env_root}/InfiniLM"
+# 赛题目标模型为 qwen3.8-27b（要求 W4 量化）；本机显存有限时以 Qwen3-0.6B 作为测试代理模型验证闭环。
+model: /data/models/Qwen3-0.6B
+platform: nvidia
+
+goal: |
+  在固定设备、固定模型（Qwen3-0.6B）、固定精度与固定负载下，分析 InfiniLM 的推理执行流程，
+  定位性能瓶颈，提出并实施一项代码级优化，使解码（decode）基准的延迟下降（吞吐提升），
+  同时保证贪心解码输出与基线完全一致。
+  你必须遵循实验协议：start_experiment -> 修改代码 -> build -> run_correctness -> run_bench -> keep_experiment 或 discard_experiment。
+  如果没有找到可验证的优化，也必须如实结束（discard 并 finish 说明原因），绝不允许虚报。
+  说明：赛题目标模型为 qwen3.8-27b（W4 量化），当前本地验证使用 Qwen3-0.6B 代理模型；优先选择可迁移到 qwen3.8-27b 的通用优化（launch/带宽/融合/kernel 层面）。
+
+constraints:
+  - 只允许修改仓库 InfiniLM 内被 git 跟踪的文件（包括 third_party/InfiniCore 如已初始化）；不得修改 .git 元数据。
+  - 不得修改 harness/、configs/、memory/、runs/ 等门禁与基线数据。
+  - 每次实验只做单一变量（一个假设、一处或一组相关改动），修改前必须先调用 start_experiment。
+  - 任何修改必须通过 build -> run_correctness -> run_bench 全部门禁，才能 keep_experiment；否则 discard_experiment。
+  - 先看证据再下结论：引用具体的文件、行号或测量数据。
+
+# Correctness prompts (greedy decoding must match the golden baseline).
+prompts_file: configs/prompts.jsonl
+max_new_tokens: 32
+
+# Benchmark prompt text and profiles.
+bench_prompt: "Explain the theory of relativity in simple terms."
+primary_profile: decode_b1
+bench_profiles:
+  decode_b1:
+    args: ["--input-len", "128", "--output-len", "128", "--batch-size", "1", "--warmup"]
+    repeats: 5
+  prefill_b1:
+    args: ["--input-len", "1024", "--output-len", "16", "--batch-size", "1", "--warmup"]
+    repeats: 5
+
+gates:
+  metric: total_time_ms          # lower is better
+  greedy_match_min: 1.0          # fraction of prompts whose output must match golden exactly
+  min_improve_pct: 5.0           # primary metric improvement required to keep an experiment
+  max_regress_pct: 4.0           # any other profile / memory metric regression tolerance
+  correctness_timeout_s: 900
+  bench_timeout_s: 900
+  profile_timeout_s: 900
+  bench_repeats_min: 1
+
+budget:
+  max_llm_calls: 60
+  max_tool_calls: 250
+  max_wall_minutes: 90
+  # 硬性限制：每次 start_experiment 之前(以及每个实验内)允许的只读工具调用次数
+  max_explore_reads: 20

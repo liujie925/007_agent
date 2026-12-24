@@ -1,0 +1,53 @@
+# Optimization strategy playbook (mirrors agent/analysis.py STRATEGY_CATALOG).
+# Each entry maps profiling signals -> candidate optimization direction.
+strategies:
+  s1_graph:
+    title: 启用/复用 CUDA graph 等图执行路径（静态 decode）
+    signals: [launch_bound, bandwidth_headroom, sync_copy_alloc]
+    idea: 减少每步数百次 kernel launch 的 host 提交开销，用图回放替代逐 op dispatch；通过显式配置/bench profile 验证，不篡改默认值。
+    risk: medium
+  s2_fuse_ops:
+    title: 算子/内核融合以减少每步 kernel 数
+    signals: [launch_bound, memory_bound]
+    idea: 检查已有融合分支是否因宏/构建未启用（如 fused qk norm），或融合相邻 norm/elementwise 算子。
+    risk: medium-high
+  s3_reduce_kernel_count:
+    title: 削减每步多余 kernel 与调度
+    signals: [launch_bound, bandwidth_headroom]
+    idea: 合并/去掉冗余 kernel（reshape/copy/fill），减少小 kernel 尾延迟。
+    risk: medium
+  s4_quantization:
+    title: 量化/低精度降低每步权重读取字节
+    signals: [memory_bound]
+    idea: W4/W8 权重或 KV cache（目标模型 qwen3.8-27b 赛题要求 W4）。
+    risk: high
+  s5_lm_head_opt:
+    title: lm_head / 大词表投影优化
+    signals: [memory_bound, large_lm_head]
+    idea: lm_head 占每 token 权重读取 20-30%；优化 GEMV/融合/采样衔接或 greedy 快速路径。
+    risk: medium
+  s6_kernel_tuning:
+    title: InfiniCore kernel 配置/实现调优（M=1 GEMV 等）
+    signals: [memory_bound, compute_bound]
+    idea: 调 block/vectorization，或使用 InfiniOps 自动调优 tuning.json；需重建 third_party/InfiniCore。
+    risk: high
+  s7_reduce_metadata_copy:
+    title: 复用/打包每步元数据设备缓冲，消除重复分配与 H2D 拷贝
+    signals: [sync_copy_alloc, launch_bound]
+    idea: 如 csrc/engine/infer_engine.cpp 每步 empty+H2D；按 (shape,dtype) 缓存缓冲或打包一次拷贝。
+    risk: low
+  s8_python_overhead:
+    title: 减少 Python/调度层每步开销
+    signals: [sync_copy_alloc, launch_bound]
+    idea: 避免每步重建元数据/重复校验与同步调用。
+    risk: low
+  s9_sampling_fastpath:
+    title: greedy 采样快速路径
+    signals: [large_lm_head]
+    idea: top_k=1 贪心时直接用 argmax 路径，跳过通用 softmax+topk 排序。
+    risk: low-medium
+  s_repo_analysis:
+    title: 补充代码路径分析并运行 profile
+    signals: [unknown]
+    idea: 信号不足时先用 repo_kb + profile 定位热点。
+    risk: low

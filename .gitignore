@@ -1,0 +1,19 @@
+# secrets
+api.txt
+.env
+
+# environments / build outputs
+.venv/
+infini_stack/
+build_infini/
+logs/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# generated run artifacts & memory (kept locally, not pushed)
+runs/
+memory/
+
+# models
+*.safetensors

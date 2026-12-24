@@ -1,0 +1,5 @@
+{"id": "p1", "prompt": "What is the capital of France? Answer in one word."}
+{"id": "p2", "prompt": "1+1=? Answer with a number only."}
+{"id": "p3", "prompt": "请用一句话解释什么是人工智能。"}
+{"id": "p4", "prompt": "Write a Python function that adds two numbers. Output code only."}
+{"id": "p5", "prompt": "List three primary colors, separated by commas."}
