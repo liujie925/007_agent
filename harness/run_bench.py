@@ -41,20 +41,42 @@ def _arg_value(args: list[str], name: str, default: int) -> int:
         return default
 
 
-def _gpu_smi_candidates() -> list[list[str]]:
-    """GPU memory query commands: nvidia-smi (NVIDIA) / mx-smi, ht-smi (MetaX MACA).
+def _parse_gpu_mem_used(text: str, mode: str = "auto") -> list[int]:
+    """Extract per-GPU used memory (MiB) from an SMI command's output.
 
-    Override with env AGENT_GPU_SMI_CMD (a shell command printing one memory-used
-    number per line or per comma), e.g.:
-      AGENT_GPU_SMI_CMD="mx-smi --query-gpu=memory.used --format=csv,noheader,nounits"
+    * table (HT-SMI / Mars / mx-smi): lines containing "865/65536 MiB"
+    * csv (nvidia-smi --query-gpu=memory.used ...): one integer per line
+    """
+    pairs = re.findall(r"(\d+)\s*/\s*(\d+)\s*MiB", text or "")
+    if pairs and mode in ("auto", "table"):
+        return [int(used) for used, _ in pairs]
+    if mode in ("auto", "csv"):
+        vals = []
+        for line in (text or "").splitlines():
+            line = line.strip().replace(",", "")
+            if re.fullmatch(r"\d+(?:\.\d+)?", line):
+                vals.append(int(float(line)))
+        if vals:
+            return vals
+    return []
+
+
+def _gpu_smi_candidates() -> list[tuple[list[str], str]]:
+    """GPU memory query candidates: (command, parse_mode).
+
+    nvidia-smi supports --query-gpu=memory.used; MetaX/Mars SMIs (mx-smi/ht-smi)
+    may reject that flag, so they are invoked plainly and their standard table
+    ("used/total MiB") is parsed. Override with env AGENT_GPU_SMI_CMD.
     """
     override = os.environ.get("AGENT_GPU_SMI_CMD", "").strip()
     if override:
-        return [shlex.split(override)]
-    cmds = []
-    for tool in ("nvidia-smi", "mx-smi", "ht-smi"):
+        return [(shlex.split(override), "auto")]
+    cmds: list[tuple[list[str], str]] = []
+    if shutil.which("nvidia-smi"):
+        cmds.append((["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"], "csv"))
+    for tool in ("mx-smi", "ht-smi"):
         if shutil.which(tool):
-            cmds.append([tool, "--query-gpu=memory.used", "--format=csv,noheader,nounits"])
+            cmds.append(([tool], "table"))
     return cmds
 
 
@@ -64,17 +86,17 @@ def _sample_gpu(stop: threading.Event, out: dict) -> None:
         return
     peak = 0
     while not stop.is_set():
-        for cmd in cmds:
+        for cmd, mode in cmds:
             try:
-                r = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
+                r = subprocess.run(cmd, capture_output=True, text=True, timeout=8)
                 if r.returncode == 0:
-                    vals = [int(x) for x in re.findall(r"\d+", r.stdout)]
+                    vals = _parse_gpu_mem_used(r.stdout, mode)
                     if vals:
                         peak = max(peak, max(vals))
                         break
             except Exception:  # noqa: BLE001
                 continue
-        stop.wait(0.1)
+        stop.wait(0.15)
     out["peak_gpu_used_mib"] = peak if peak > 0 else None
 
 

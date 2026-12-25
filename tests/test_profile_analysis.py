@@ -309,6 +309,20 @@ def test_repo_kb_builder(tmp_path: Path):
     assert "--enable-graph" in text and "per_token~1.19GB" in text and "generate_def" in text
 
 
+def test_parse_gpu_mem_used_htsmi_and_nvidia():
+    import run_bench as bench_mod
+
+    htsmi = """
+| 0      Mars X203 | 0           Off | 0001:19:00.0        | 0%          Disabled |
+| 51W / 450W       | 33C          P0 | 865/65536 MiB       | Available            |
+| 1      Mars X203 | 1           Off | 0001:1c:00.0        | 0%          Disabled |
+| 53W / 450W       | 36C          P0 | 1024/65536 MiB      | Available            |
+"""
+    assert bench_mod._parse_gpu_mem_used(htsmi, "table") == [865, 1024]
+    assert bench_mod._parse_gpu_mem_used("2048\n2208\n", "csv") == [2048, 2208]
+    assert bench_mod._parse_gpu_mem_used("no numbers here", "table") == []
+
+
 def test_memcpy_label_classification_hyphenated():
     rows = [
         {"Total (MB)": 1543.13, "Count": 1504, "Operation": "[CUDA memcpy Host-to-Device]"},
