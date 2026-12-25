@@ -7,11 +7,17 @@ python: "{env_root}/.venv/bin/python"
 env:
   INFINI_ROOT: "{env_root}/infini_stack"
   INFINILM_CXX11_ABI: "1"
+  # Uncomment / adjust to the C550 MACA installation (source the organizer's env script),
+  # e.g.:
+  # MACA_PATH: "/opt/maca"
+  # MACA_HOME: "/opt/maca"
+  # MACA_ROOT: "/opt/maca"
+  # LD_LIBRARY_PATH: "/opt/maca/lib64:{env_root}/infini_stack/lib"
 build:
   script: "{project}/scripts/build_infinilm.sh"
-  timeout_s: 1800
+  timeout_s: 3600
   env:
-    XMAKE_JOBS: "8"
+    XMAKE_JOBS: "16"            # 128 GB RAM host: 16-32 is safe
 # Fine-grained profiling backend.
 # Engine-level phase timing works on every platform. Vendor sampling tools are
 # plugged in via `profiler.vendor_cmd` (command template supporting {output_dir}
@@ -21,6 +27,8 @@ profiler:
   backend: metax
   vendor_cmd: ""              # e.g. "<maca-profiler> --out {output_dir}/trace {bench_cmd}" once known
   capabilities: [engine_timing, vendor]
+# GPU memory sampling in harness/run_bench.py auto-detects nvidia-smi / mx-smi / ht-smi;
+# override with environment variable AGENT_GPU_SMI_CMD when needed.
 hardware:
   gpu: "MetaX C550"
   peak_memory_bw_gbs: 0       # set from the C550 datasheet when available

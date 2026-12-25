@@ -16,6 +16,7 @@ import json
 import os
 import re
 import resource
+import shlex
 import shutil
 import subprocess
 import sys
@@ -40,24 +41,39 @@ def _arg_value(args: list[str], name: str, default: int) -> int:
         return default
 
 
+def _gpu_smi_candidates() -> list[list[str]]:
+    """GPU memory query commands: nvidia-smi (NVIDIA) / mx-smi, ht-smi (MetaX MACA).
+
+    Override with env AGENT_GPU_SMI_CMD (a shell command printing one memory-used
+    number per line or per comma), e.g.:
+      AGENT_GPU_SMI_CMD="mx-smi --query-gpu=memory.used --format=csv,noheader,nounits"
+    """
+    override = os.environ.get("AGENT_GPU_SMI_CMD", "").strip()
+    if override:
+        return [shlex.split(override)]
+    cmds = []
+    for tool in ("nvidia-smi", "mx-smi", "ht-smi"):
+        if shutil.which(tool):
+            cmds.append([tool, "--query-gpu=memory.used", "--format=csv,noheader,nounits"])
+    return cmds
+
+
 def _sample_gpu(stop: threading.Event, out: dict) -> None:
-    if not shutil.which("nvidia-smi"):
+    cmds = _gpu_smi_candidates()
+    if not cmds:
         return
     peak = 0
     while not stop.is_set():
-        try:
-            r = subprocess.run(
-                ["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
-                capture_output=True,
-                text=True,
-                timeout=5,
-            )
-            if r.returncode == 0:
-                vals = [int(x) for x in re.findall(r"\d+", r.stdout)]
-                if vals:
-                    peak = max(peak, max(vals))
-        except Exception:  # noqa: BLE001
-            pass
+        for cmd in cmds:
+            try:
+                r = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
+                if r.returncode == 0:
+                    vals = [int(x) for x in re.findall(r"\d+", r.stdout)]
+                    if vals:
+                        peak = max(peak, max(vals))
+                        break
+            except Exception:  # noqa: BLE001
+                continue
         stop.wait(0.1)
     out["peak_gpu_used_mib"] = peak if peak > 0 else None
 

@@ -34,10 +34,11 @@ case "$PLATFORM" in
     CCL_FLAGS=(-DWITH_NVIDIA=ON -DWITH_NCCL=ON -DWITH_CPU=ON -DCMAKE_CUDA_ARCHITECTURES=52)
     ;;
   metax)
-    # MetaX MACA (沐曦) backend; adjust flags to the installed MACA version.
+    # MetaX MACA (沐曦) backend; adjust flags to the installed MACA SDK version
+    # (see third_party/InfiniCore/submodules/*/README for MetaX-specific CMake options).
     RT_FLAGS=(-DWITH_METAX=ON -DWITH_CPU=ON)
     OPS_FLAGS=(-DWITH_METAX=ON -DWITH_CPU=ON)
-    CCL_FLAGS=(-DWITH_METAX=ON -DWITH_CPU=ON)
+    CCL_FLAGS=(-DWITH_METAX=ON -DWITH_MCCL=ON -DWITH_CPU=ON)
     ;;
   cpu)
     RT_FLAGS=(-DWITH_CPU=ON)
