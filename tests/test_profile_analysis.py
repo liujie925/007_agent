@@ -307,3 +307,15 @@ def test_repo_kb_builder(tmp_path: Path):
     assert kb["model_files"] == ["qwen3_attention.cpp"]
     text = analysis.render_repo_kb(kb)
     assert "--enable-graph" in text and "per_token~1.19GB" in text and "generate_def" in text
+
+
+def test_memcpy_label_classification_hyphenated():
+    rows = [
+        {"Total (MB)": 1543.13, "Count": 1504, "Operation": "[CUDA memcpy Host-to-Device]"},
+        {"Total (MB)": 0.001, "Count": 128, "Operation": "[CUDA memcpy Device-to-Host]"},
+        {"Total (MB)": 2.0, "Count": 4, "Operation": "[CUDA memcpy Device-to-Device]"},
+    ]
+    mem = nsys_parser.parse_mem_size_sum(rows)
+    assert mem["htod_mb"] == pytest.approx(1543.13)
+    assert mem["dtoh_mb"] == pytest.approx(0.001)
+    assert mem["dtod_mb"] == pytest.approx(2.0)

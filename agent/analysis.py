@@ -347,8 +347,11 @@ def analyze_profile(
         ev.append(f"{metrics['api_blocking_memcpy_calls']} blocking memcpy calls")
     if metrics.get("api_mem_alloc_calls"):
         ev.append(f"{metrics['api_mem_alloc_calls']} malloc/free calls")
-    if (metrics.get("htod_mb_per_token_approx") or 0) > 0.001:
-        ev.append(f"H2D {metrics['htod_mb_per_token_approx']}MB/token")
+    if (metrics.get("memcpy_htod_mb") or 0) > 0:
+        ev.append(
+            f"H2D total {metrics['memcpy_htod_mb']}MB across run "
+            f"(~{metrics.get('htod_mb_per_token_approx')}MB/token incl. one-time weight load)"
+        )
     if ev:
         add(
             "sync_copy_alloc",
@@ -394,6 +397,13 @@ def analyze_profile(
         )
     bottlenecks.sort(key=lambda b: -b["confidence"])
 
+    collector_notes = []
+    for cname, cdata in (("engine", eng), ("nsys", nsys), ("ncu", ncu), ("vendor", profile.get("vendor") or {})):
+        if cdata.get("available"):
+            continue
+        reason = cdata.get("reason") or (cdata.get("stderr_tail") or "")[-400:] or "not collected"
+        collector_notes.append(f"{cname}: unavailable ({' '.join(str(reason).split())[:220]})")
+
     diag = {
         "profile_name": profile.get("profile_name"),
         "platform": profile.get("platform"),
@@ -402,6 +412,7 @@ def analyze_profile(
         "engine_available": bool(eng.get("available")),
         "nsys_available": bool(nsys.get("available")),
         "ncu_available": bool(ncu.get("available")),
+        "collector_notes": collector_notes,
         "metrics": metrics,
         "signals": signals,
         "bottlenecks": bottlenecks,
@@ -428,6 +439,8 @@ def render_diagnosis(diag: dict, max_chars: int = 3200) -> str:
         eng_bits.append(f"total_time_ms={m['total_time_ms']}")
     if eng_bits:
         lines.append("engine: " + "; ".join(eng_bits))
+    if diag.get("collector_notes"):
+        lines.append("collector notes: " + " | ".join(diag["collector_notes"])[:400])
     keys = [
         "per_token_weight_gb", "achieved_weight_bw_gbs", "peak_bw_gbs", "bw_utilization_of_peak_pct",
         "decode_floor_ms_at_peak", "decode_floor_ms_realistic", "lm_head_share_pct",

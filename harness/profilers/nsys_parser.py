@@ -128,7 +128,7 @@ def parse_mem_size_sum(rows: list[dict]) -> dict:
         count = int(_num(r.get("Count", 0)))
         total_mb = _num(r.get("Total (MB)", 0))
         ops.append({"operation": op, "count": count, "total_mb": round(total_mb, 4)})
-        low = op.lower()
+        low = op.lower().replace("-", " ").replace("_", " ")
         if "memset" in low:
             buckets["memset_count"] += count
             buckets["memset_mb"] += total_mb
@@ -261,7 +261,7 @@ def summarize_nsys(stats_base: str | Path, sqlite_path: str | Path | None = None
     # The stats report rounds MB to 3 decimals; prefer exact byte totals from sqlite when available.
     if isinstance(timeline, dict) and timeline.get("memcpy"):
         for label, info in timeline["memcpy"].items():
-            low = str(label).lower()
+            low = str(label).lower().replace("-", " ").replace("_", " ")
             mb = round(float(info.get("total_mb", 0.0) or 0.0), 6)
             if "htod" in low or "h to d" in low:
                 mem_summary["htod_mb"] = max(mem_summary.get("htod_mb", 0.0), mb)
