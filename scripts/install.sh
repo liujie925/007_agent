@@ -73,8 +73,24 @@ if [ ! -d "$ENV_ROOT/InfiniLM/.git" ]; then
   fi
 fi
 if [ ! -d "$ENV_ROOT/InfiniLM/third_party/InfiniCore/submodules/InfiniOps/src" ]; then
-  log "initializing InfiniLM submodules (pinned commits)"
-  git -C "$ENV_ROOT/InfiniLM" -c http.version=HTTP/1.1 submodule update --init --recursive --depth 1
+  log "initializing InfiniLM submodules (pinned commits, retrying over flaky GitHub)"
+  git -C "$ENV_ROOT/InfiniLM" -c http.version=HTTP/1.1 submodule sync --recursive >/dev/null 2>&1 || true
+  try=0
+  until git -C "$ENV_ROOT/InfiniLM" -c http.version=HTTP/1.1 submodule update --init --recursive --depth 1; do
+    try=$((try + 1))
+    if [ "$try" -ge 5 ]; then
+      echo "[install] submodule update failed after $try attempts." >&2
+      echo "[install] Offline option: copy an initialized third_party/ tree (e.g. infinilm_third_party.tar.gz)" >&2
+      echo "[install] into $ENV_ROOT/InfiniLM/ and rerun install.sh." >&2
+      exit 1
+    fi
+    log "submodule update attempt $try failed; cleaning partial checkouts and retrying..."
+    git -C "$ENV_ROOT/InfiniLM" submodule deinit -f --all >/dev/null 2>&1 || true
+    rm -rf "$ENV_ROOT/InfiniLM/third_party/InfiniCore" \
+           "$ENV_ROOT/InfiniLM/third_party/json" \
+           "$ENV_ROOT/InfiniLM/third_party/spdlog" || true
+    sleep 5
+  done
 fi
 log "InfiniLM baseline commit: $(git -C "$ENV_ROOT/InfiniLM" rev-parse HEAD)"
 
