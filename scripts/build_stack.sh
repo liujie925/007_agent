@@ -40,6 +40,14 @@ case "$PLATFORM" in
     OPS_FLAGS=(-DWITH_METAX=ON -DWITH_CPU=ON)
     CCL_FLAGS=(-DWITH_METAX=ON -DWITH_MCCL=ON -DWITH_CPU=ON)
     ;;
+  mars)
+    # Mars (HPCC) backend: HPCC toolkit at $HPCC_PATH (default /opt/hpcc).
+    export HPCC_PATH="${HPCC_PATH:-/opt/hpcc}"
+    RT_FLAGS=(-DWITH_MARS=ON -DWITH_CPU=ON)
+    OPS_FLAGS=(-DWITH_MARS=ON -DWITH_CPU=ON)
+    # InfiniCCL has no Mars device backend; build default host/MPI collectives only.
+    CCL_FLAGS=(-DAUTO_DETECT_DEVICES=OFF -DBUILD_EXAMPLES=OFF)
+    ;;
   cpu)
     RT_FLAGS=(-DWITH_CPU=ON)
     OPS_FLAGS=(-DWITH_CPU=ON)
@@ -83,6 +91,10 @@ case "$STAGE" in
     # operator InfiniLM references (with `public_api_only` where a platform has
     # no provider) so InfiniLM compiles cleanly on lean builds.
     OPS_PROFILE="$SRC/submodules/InfiniOps/scripts/configs/infiniops_ops_${PLATFORM}_infinilm.json"
+    PROJECT_OPS_PROFILE="$PROJECT_ROOT/configs/ops/${PLATFORM}_infinilm.json"
+    if [ -f "$PROJECT_OPS_PROFILE" ]; then
+      OPS_PROFILE="$PROJECT_OPS_PROFILE"
+    fi
     if [ -f "$OPS_PROFILE" ]; then
       OPS_FLAGS+=(-DINFINI_OPS_OPS="$OPS_PROFILE")
     fi

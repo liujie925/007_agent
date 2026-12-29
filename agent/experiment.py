@@ -611,7 +611,7 @@ class ExperimentManager:
         backend = str((self.task.platform.profiler or {}).get("backend", self.task.platform.name)).lower()
         if backend in ("nvidia", "cuda"):
             return ["engine", "nsys", "ncu"]
-        if backend in ("metax", "maca", "沐曦"):
+        if backend in ("metax", "maca", "沐曦", "mars"):
             return ["engine", "vendor"]
         return ["engine"]
 

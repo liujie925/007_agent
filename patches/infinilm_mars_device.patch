@@ -1,0 +1,123 @@
+diff --git a/csrc/layers/normalization/rmsnorm.cpp b/csrc/layers/normalization/rmsnorm.cpp
+index b02a3ad..d106eba 100644
+--- a/csrc/layers/normalization/rmsnorm.cpp
++++ b/csrc/layers/normalization/rmsnorm.cpp
+@@ -56,6 +56,7 @@ void RMSNorm::forward_inplace(Runtime &runtime, Tensor &x, Tensor &residual) con
+             || device_.type() == Device::Type::kNvidia
+             || device_.type() == Device::Type::kIluvatar
+             || device_.type() == Device::Type::kMetax
++            || device_.type() == Device::Type::kMars
+             || device_.type() == Device::Type::kMoore
+             || device_.type() == Device::Type::kCambricon
+             || device_.type() == Device::Type::kHygon
+diff --git a/csrc/layers/rotary_embedding/rope.cpp b/csrc/layers/rotary_embedding/rope.cpp
+index fe52087..e29e892 100644
+--- a/csrc/layers/rotary_embedding/rope.cpp
++++ b/csrc/layers/rotary_embedding/rope.cpp
+@@ -115,6 +115,7 @@ void RoPE::initialize_cache(Runtime &runtime) {
+ 
+     if ((device_.type() == Device::Type::kNvidia
+          || device_.type() == Device::Type::kMetax
++         || device_.type() == Device::Type::kMars
+          || device_.type() == Device::Type::kIluvatar
+          || device_.type() == Device::Type::kMoore
+          || device_.type() == Device::Type::kCambricon
+diff --git a/csrc/pybind11/runtime/device.hpp b/csrc/pybind11/runtime/device.hpp
+index bdea68c..39cd2e8 100644
+--- a/csrc/pybind11/runtime/device.hpp
++++ b/csrc/pybind11/runtime/device.hpp
+@@ -19,7 +19,8 @@ inline void bind(py::module &m) {
+         .value("METAX", Device::Type::kMetax)
+         .value("MOORE", Device::Type::kMoore)
+         .value("ILUVATAR", Device::Type::kIluvatar)
+-        .value("HYGON", Device::Type::kHygon);
++        .value("HYGON", Device::Type::kHygon)
++        .value("MARS", Device::Type::kMars);
+ 
+     device
+         .def(py::init<const Device::Type &, const int &>(),
+diff --git a/csrc/runtime/context_impl.cc b/csrc/runtime/context_impl.cc
+index 2365787..867da19 100644
+--- a/csrc/runtime/context_impl.cc
++++ b/csrc/runtime/context_impl.cc
+@@ -16,6 +16,7 @@ constexpr std::array<Device::Type, static_cast<size_t>(Device::Type::kCount)> kD
+     Device::Type::kMoore,
+     Device::Type::kIluvatar,
+     Device::Type::kHygon,
++    Device::Type::kMars,
+     Device::Type::kCpu,
+ };
+ 
+@@ -95,6 +96,9 @@ void ContextImpl::initializeDeviceTypeLocked(Device::Type type) {
+     case Device::Type::kHygon:
+         initializeDeviceType<Device::Type::kHygon>();
+         break;
++    case Device::Type::kMars:
++        initializeDeviceType<Device::Type::kMars>();
++        break;
+     default:
+         break;
+     }
+diff --git a/python/infinilm/_core/device.py b/python/infinilm/_core/device.py
+index 26a6538..6b3559b 100644
+--- a/python/infinilm/_core/device.py
++++ b/python/infinilm/_core/device.py
+@@ -15,6 +15,7 @@ _TYPE_ALIASES = {
+     "musa": (_infinicore.Device.Type.MOORE, "musa"),
+     "iluvatar": (_infinicore.Device.Type.ILUVATAR, "iluvatar"),
+     "hygon": (_infinicore.Device.Type.HYGON, "hygon"),
++    "mars": (_infinicore.Device.Type.MARS, "mars"),
+ }
+ 
+ _NATIVE_TO_NAME = {native: name for native, name in set(_TYPE_ALIASES.values())}
+diff --git a/python/infinilm/_core/tensor.py b/python/infinilm/_core/tensor.py
+index 243df00..9fa37ea 100644
+--- a/python/infinilm/_core/tensor.py
++++ b/python/infinilm/_core/tensor.py
+@@ -159,7 +159,7 @@ def from_torch(torch_tensor, *, device=None):
+     if target.index != index:
+         raise ValueError("device index must match the source Torch tensor")
+     if owner.device.type == "cuda":
+-        if target.type not in ("cuda", "metax", "iluvatar", "hygon"):
++        if target.type not in ("cuda", "metax", "iluvatar", "hygon", "mars"):
+             raise ValueError("device is not compatible with a Torch CUDA tensor")
+     elif target.type != owner.device.type:
+         raise ValueError("device type must match the source Torch tensor")
+diff --git a/python/infinilm/base_config.py b/python/infinilm/base_config.py
+index e667239..68cde39 100644
+--- a/python/infinilm/base_config.py
++++ b/python/infinilm/base_config.py
+@@ -519,6 +519,7 @@ class BaseConfig:
+                 "cambricon",
+                 "ascend",
+                 "moore",
++                "mars",
+                 "metax",
+                 "hygon",
+                 "iluvatar",
+@@ -539,6 +540,7 @@ class BaseConfig:
+                 return device_name
+ 
+         env_checks = [
++            ("mars", ["HPCC_PATH"]),
+             ("metax", ["MACA_PATH", "MACA_HOME", "MACA_ROOT"]),
+             ("hygon", ["DTK_HOME", "DTK_PATH"]),
+         ]
+@@ -550,7 +552,8 @@ class BaseConfig:
+             ("cambricon", ["cnmon"]),
+             ("ascend", ["npu-smi"]),
+             ("moore", ["mthreads-gmi"]),
+-            ("metax", ["mx-smi", "ht-smi"]),
++            ("mars", ["ht-smi"]),
++            ("metax", ["mx-smi"]),
+             ("hygon", ["hy-smi"]),
+             ("iluvatar", ["ixsmi"]),
+             ("nvidia", ["nvidia-smi"]),
+@@ -579,6 +582,7 @@ class BaseConfig:
+             "moore": "musa",
+             "iluvatar": "iluvatar",
+             "hygon": "hygon",
++            "mars": "mars",
+         }
+         device = device.lower()
+         if device == "auto":

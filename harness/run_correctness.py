@@ -18,6 +18,7 @@ DEVICE_MAP = {
     "cuda": "cuda",
     "cpu": "cpu",
     "metax": "metax",
+    "mars": "mars",
     "moore": "musa",
     "iluvatar": "iluvatar",
     "hygon": "hygon",

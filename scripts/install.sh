@@ -94,6 +94,25 @@ if [ ! -d "$ENV_ROOT/InfiniLM/third_party/InfiniCore/submodules/InfiniOps/src" ]
 fi
 log "InfiniLM baseline commit: $(git -C "$ENV_ROOT/InfiniLM" rev-parse HEAD)"
 
+# ---------------------------------------------------------------- 2b. platform patches
+apply_repo_patch() {
+  local repo="$1" patch="$2"
+  [ -f "$patch" ] || return 0
+  if git -C "$repo" apply --reverse --check "$patch" >/dev/null 2>&1; then
+    log "patch already applied: $(basename "$patch")"
+  elif git -C "$repo" apply --check "$patch" >/dev/null 2>&1; then
+    git -C "$repo" apply "$patch"
+    log "applied patch: $(basename "$patch")"
+  else
+    log "WARNING: could not apply $(basename "$patch") to $repo (context mismatch)"
+  fi
+}
+if [ "$PLATFORM" = "mars" ]; then
+  export HPCC_PATH="${HPCC_PATH:-/opt/hpcc}"
+  apply_repo_patch "$ENV_ROOT/InfiniLM" "$PROJECT_ROOT/patches/infinilm_mars_device.patch"
+  apply_repo_patch "$ENV_ROOT/InfiniLM/third_party/InfiniCore/submodules/InfiniOps" "$PROJECT_ROOT/patches/infiniops_mars_extra_ops.patch"
+fi
+
 # ---------------------------------------------------------------- 3. venv
 VENV="$ENV_ROOT/.venv"
 VENV_PYTHON="$VENV/bin/python"

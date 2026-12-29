@@ -1,0 +1,79 @@
+diff --git a/src/native/cuda/mars/ops/argmax/kernel.h b/src/native/cuda/mars/ops/argmax/kernel.h
+new file mode 100644
+index 0000000..0015dd4
+--- /dev/null
++++ b/src/native/cuda/mars/ops/argmax/kernel.h
+@@ -0,0 +1,21 @@
++#ifndef INFINI_OPS_MARS_ARGMAX_KERNEL_H_
++#define INFINI_OPS_MARS_ARGMAX_KERNEL_H_
++
++#include <utility>
++
++#include "native/cuda/mars/caster.cuh"
++#include "native/cuda/mars/runtime_.h"
++#include "native/cuda/ops/argmax/kernel.h"
++
++namespace infini::ops {
++
++template <>
++class Operator<Argmax, Device::Type::kMars>
++    : public CudaArgmax<Runtime<Device::Type::kMars>> {
++ public:
++  using CudaArgmax<Runtime<Device::Type::kMars>>::CudaArgmax;
++};
++
++}  // namespace infini::ops
++
++#endif
+diff --git a/src/native/cuda/mars/ops/tril/kernel.h b/src/native/cuda/mars/ops/tril/kernel.h
+new file mode 100644
+index 0000000..e9a4814
+--- /dev/null
++++ b/src/native/cuda/mars/ops/tril/kernel.h
+@@ -0,0 +1,20 @@
++#ifndef INFINI_OPS_MARS_TRIL_KERNEL_H_
++#define INFINI_OPS_MARS_TRIL_KERNEL_H_
++
++#include "native/cuda/mars/runtime_.h"
++#include "native/cuda/ops/triangular/kernel.h"
++
++namespace infini::ops {
++
++template <>
++class Operator<Tril, Device::Type::kMars>
++    : public triangular_detail::CudaTriangular<Runtime<Device::Type::kMars>,
++                                               Tril, false> {
++ public:
++  using triangular_detail::CudaTriangular<Runtime<Device::Type::kMars>, Tril,
++                                          false>::CudaTriangular;
++};
++
++}  // namespace infini::ops
++
++#endif
+diff --git a/src/native/cuda/mars/ops/triu/kernel.h b/src/native/cuda/mars/ops/triu/kernel.h
+new file mode 100644
+index 0000000..a836155
+--- /dev/null
++++ b/src/native/cuda/mars/ops/triu/kernel.h
+@@ -0,0 +1,20 @@
++#ifndef INFINI_OPS_MARS_TRIU_KERNEL_H_
++#define INFINI_OPS_MARS_TRIU_KERNEL_H_
++
++#include "native/cuda/mars/runtime_.h"
++#include "native/cuda/ops/triangular/kernel.h"
++
++namespace infini::ops {
++
++template <>
++class Operator<Triu, Device::Type::kMars>
++    : public triangular_detail::CudaTriangular<Runtime<Device::Type::kMars>,
++                                               Triu, true> {
++ public:
++  using triangular_detail::CudaTriangular<Runtime<Device::Type::kMars>, Triu,
++                                          true>::CudaTriangular;
++};
++
++}  // namespace infini::ops
++
++#endif

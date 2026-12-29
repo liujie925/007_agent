@@ -1,0 +1,25 @@
+# Platform profile: Mars X203 (HPCC 3.8.2) platform.
+# Requires HPCC toolkit at /opt/hpcc (hcruntime/hcdnn/hcblas + htcc) and a patched
+# InfiniLM/InfiniOps (patches/*.patch are applied automatically by install.sh).
+name: mars
+description: Mars X203 (HPCC) platform
+device: mars
+python: "{env_root}/.venv/bin/python"
+env:
+  INFINI_ROOT: "{env_root}/infini_stack"
+  INFINILM_CXX11_ABI: "1"
+  HPCC_PATH: "/opt/hpcc"
+  LD_LIBRARY_PATH: "/opt/hpcc/lib:/opt/hpcc/htshmem/lib:/opt/hpcc/ompi/lib:/opt/hpcc/ucx/lib:/opt/hpcc/htgpu_llvm/lib:/opt/htdriver/lib:{env_root}/infini_stack/lib"
+build:
+  script: "{project}/scripts/build_infinilm.sh"
+  timeout_s: 3600
+  env:
+    XMAKE_JOBS: "16"
+profiler:
+  backend: mars
+  vendor_cmd: ""
+  capabilities: [engine_timing, vendor]
+hardware:
+  gpu: "Mars X203"
+  peak_memory_bw_gbs: 0        # set from the Mars X203 datasheet when available
+  realistic_bw_ratio: 0.8
