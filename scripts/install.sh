@@ -72,11 +72,53 @@ if [ ! -d "$ENV_ROOT/InfiniLM/.git" ]; then
     done
   fi
 fi
-if [ ! -d "$ENV_ROOT/InfiniLM/third_party/InfiniCore/submodules/InfiniOps/src" ]; then
+# Enforce the pinned baseline commit on an existing checkout (e.g. created by an older
+# install.sh that cloned main).  The platform patches and submodule pins target it.
+if [ -n "$INFINILM_COMMIT" ] && [ -d "$ENV_ROOT/InfiniLM/.git" ]; then
+  cur_commit="$(git -C "$ENV_ROOT/InfiniLM" rev-parse HEAD 2>/dev/null || true)"
+  if [ "$cur_commit" != "$INFINILM_COMMIT" ]; then
+    log "InfiniLM checkout is at ${cur_commit:-unknown}; switching to pinned $INFINILM_COMMIT"
+    try=0
+    until git -C "$ENV_ROOT/InfiniLM" cat-file -e "${INFINILM_COMMIT}^{commit}" 2>/dev/null || \
+          git -C "$ENV_ROOT/InfiniLM" -c http.version=HTTP/1.1 fetch --depth 1 origin "$INFINILM_COMMIT"; do
+      try=$((try + 1)); [ "$try" -ge 3 ] && { echo "[install] git fetch of pinned commit failed" >&2; exit 1; }
+      sleep 3
+    done
+    git -C "$ENV_ROOT/InfiniLM" checkout -q -f --detach "$INFINILM_COMMIT"
+  fi
+fi
+
+submodules_ready() {
+  local repo="$1"
+  [ -d "$repo/third_party/InfiniCore/submodules/InfiniOps/src" ] || return 1
+  local st
+  st="$(git -C "$repo" submodule status --recursive 2>/dev/null || true)"
+  [ -n "$st" ] || return 1
+  # '-' = not initialized, '+' = different commit, 'U' = merge conflict.
+  # 'update = none' submodules (CANN-only ops-transformer) stay uninitialized by design.
+  if printf '%s\n' "$st" | grep -v 'ops-transformer' | grep -Eq '^[-+U]'; then
+    return 1
+  fi
+  return 0
+}
+
+if ! submodules_ready "$ENV_ROOT/InfiniLM"; then
   log "initializing InfiniLM submodules (pinned commits, retrying over flaky GitHub)"
-  git -C "$ENV_ROOT/InfiniLM" -c http.version=HTTP/1.1 submodule sync --recursive >/dev/null 2>&1 || true
   try=0
-  until git -C "$ENV_ROOT/InfiniLM" -c http.version=HTTP/1.1 submodule update --init --recursive --depth 1; do
+  while true; do
+    # A killed/crashed git leaves shallow.lock / index.lock behind and blocks every retry.
+    find "$ENV_ROOT/InfiniLM/.git/modules" -name '*.lock' -delete 2>/dev/null || true
+    git -C "$ENV_ROOT/InfiniLM" -c http.version=HTTP/1.1 submodule sync --recursive >/dev/null 2>&1 || true
+    if [ "$try" -lt 3 ]; then
+      if git -C "$ENV_ROOT/InfiniLM" -c http.version=HTTP/1.1 submodule update --init --recursive --depth 1; then
+        break
+      fi
+    else
+      # Later attempts use full fetches: a shallow fetch can miss the pinned commit.
+      if git -C "$ENV_ROOT/InfiniLM" -c http.version=HTTP/1.1 submodule update --init --recursive; then
+        break
+      fi
+    fi
     try=$((try + 1))
     if [ "$try" -ge 5 ]; then
       echo "[install] submodule update failed after $try attempts." >&2
@@ -86,11 +128,17 @@ if [ ! -d "$ENV_ROOT/InfiniLM/third_party/InfiniCore/submodules/InfiniOps/src" ]
     fi
     log "submodule update attempt $try failed; cleaning partial checkouts and retrying..."
     git -C "$ENV_ROOT/InfiniLM" submodule deinit -f --all >/dev/null 2>&1 || true
+    find "$ENV_ROOT/InfiniLM/.git/modules" -name '*.lock' -delete 2>/dev/null || true
     rm -rf "$ENV_ROOT/InfiniLM/third_party/InfiniCore" \
            "$ENV_ROOT/InfiniLM/third_party/json" \
-           "$ENV_ROOT/InfiniLM/third_party/spdlog" || true
+           "$ENV_ROOT/InfiniLM/third_party/spdlog" \
+           "$ENV_ROOT/InfiniLM/.git/modules/third_party" || true
     sleep 5
   done
+  if ! submodules_ready "$ENV_ROOT/InfiniLM"; then
+    echo "[install] submodule update finished but pinned commits do not match; check 'git submodule status --recursive'" >&2
+    exit 1
+  fi
 fi
 log "InfiniLM baseline commit: $(git -C "$ENV_ROOT/InfiniLM" rev-parse HEAD)"
 
