@@ -1,7 +1,7 @@
 # 007_agent — 边端推理引擎自主进化智能体（MVP）
 
 基于 InfiniLM 的自主优化 Agent：接收代码仓库与优化任务，以「分析 → 假设 → 修改 → 编译 → 正确性门禁 → 性能门禁 → 保留/回退 → 经验记录」的闭环自主优化推理引擎。
-所有判定（编译、正确性、性能对比、回退）由确定性脚本完成，LLM（外部 API，默认阿里云百炼 `qwen3.8-27b`，可切换 DeepSeek Anthropic 兼容接口）只负责分析与写代码。
+所有判定（编译、正确性、性能对比、回退）由确定性脚本完成，LLM 只负责分析与写代码。默认使用**本地部署**：由克隆的 InfiniLM 启动 OpenAI 兼容推理服务，运行 Qwen3.5-27B（`configs/llm.yaml`，`provider: infinilm-local`）；外部 API（百炼 / DeepSeek）配置仍保留为可选。
 
 ## 目录边界
 
@@ -17,26 +17,27 @@
 │   │   ├── registry.py             # 工具注册表（JSON Schema 校验 + function calling 格式）
 │   │   ├── gate.py                 # 确定性门禁：正确性对比、性能统计与判定
 │   │   ├── analysis.py             # 确定性瓶颈诊断器 + repo 知识索引 + 结构化建议
-│   │   ├── llm.py                  # OpenAI 兼容 & Anthropic 兼容客户端（含费用计量）
+│   │   ├── llm.py                  # 本地 InfiniLM 推理服务客户端 + OpenAI/Anthropic 兼容客户端
 │   │   ├── memory.py               # runs/ 轨迹日志 + memory/ 持久记忆
 │   │   ├── workspace.py            # 工作区（revision 指纹、快照/恢复、子模块；不做 git 提交）
 │   │   ├── context.py / config.py / exec.py
 │   │   └── __main__.py             # CLI: baseline / run / status
 │   ├── configs/
 │   │   ├── task.yaml               # env_root、目标、约束、bench profiles、门禁阈值、预算
-│   │   ├── llm.yaml                # 百炼 qwen3.8（OpenAI 兼容）
-│   │   ├── llm_deepseek.yaml       # DeepSeek（Anthropic 兼容，临时切换用）
+│   │   ├── llm.yaml                # 默认：本地 InfiniLM 服务 + Qwen3.5-27B（provider: infinilm-local）
+│   │   ├── llm_dashscope.yaml      # 可选：百炼 qwen3.8（OpenAI 兼容）
+│   │   ├── llm_deepseek.yaml       # 可选：DeepSeek（Anthropic 兼容）
 │   │   ├── prompts.jsonl           # 正确性门禁固定 prompt
 │   │   ├── playbook.yaml           # 优化策略库（信号 → 优化方向）
-│   │   └── platforms/nvidia.yaml / metax.yaml  # 平台 profile（device/venv/env/build/profiler/hardware）
+│   │   └── platforms/nvidia.yaml / metax.yaml / mars.yaml  # 平台 profile（device/venv/env/build/profiler/hardware）
 │   ├── harness/                    # 确定性测量脚本（跑在 env venv 里）
 │   │   ├── run_correctness.py      # 贪心解码正确性检查
 │   │   ├── run_bench.py            # 性能基准封装（total_time、显存/RSS 采样）
 │   │   ├── profile_run.py          # 细粒度 profile 采集（engine/nsys/ncu/vendor）
 │   │   ├── profilers/              # nsys/ncu 解析器 + NVIDIA/MetaX 平台适配器
 │   │   └── shims/infinicore.py     # 兼容 shim（examples/bench.py 仍 import infinicore）
-│   ├── scripts/                    # install.sh / build_stack.sh / build_infinilm.sh / run_agent.sh
-│   ├── tests/test_unit.py          # 单元测试 + 假 LLM 端到端闭环测试
+│   ├── scripts/                    # install.sh / build_stack.sh / build_infinilm.sh / run_agent.sh / download_model.py
+│   ├── tests/                      # test_unit.py（闭环测试）+ test_profile_analysis.py + test_local_llm.py
 │   ├── memory/                     # 跨运行记忆：baseline.json / golden.json / best.json / experiments.jsonl / best_snapshot/ / repo_kb.json
 │   ├── runs/<run_id>/              # 每次运行：trace.jsonl、state.json、messages.json、artifacts/、patches/、report.md
 │   └── docs/saitiwendang.txt       # 赛题文档
@@ -59,24 +60,28 @@ Agent 运行依赖 `httpx`、`pyyaml`、`jsonschema`、`pytest`（系统 Python 
 # 1) 获取本仓库
 git clone https://github.com/liujie925/007_agent.git && cd 007_agent
 
-# 2) 准备模型权重（本地验证用 Qwen3-0.6B 作为赛题目标模型 Qwen3.8-27B(W4) 的代理）
-#    例如：huggingface-cli download Qwen/Qwen3-0.6B --local-dir /data/models/Qwen3-0.6B
-#    若路径不同，请修改 configs/task.yaml 的 model 字段
+# 2) 准备模型权重
+#    a. Agent 大脑模型：Qwen3.5-27B 由 install.sh 从 ModelScope 自动下载到
+#       /data/models/Qwen3.5-27B（已存在且完整则跳过；可用 AGENT_MODEL_DIR 或 --model-dir 覆盖，
+#       --skip-model 跳过；也可手动运行 python3 scripts/download_model.py）
+#    b. 被优化任务模型（configs/task.yaml 的 model）：本地验证用 Qwen3-0.6B 作为赛题目标模型
+#       Qwen3.8-27B(W4) 的代理，路径 /data/models/Qwen3-0.6B（路径不同请改 task.yaml）
 
-# 3) 准备 API Key（二选一）
-#    a. 百炼 qwen3.8（configs/llm.yaml）：写入 ../007_agent_env/api.txt（一行，含 sk-...），
-#       或 export DASHSCOPE_API_KEY=sk-xxx
-#    b. DeepSeek Anthropic 兼容（configs/llm_deepseek.yaml）：export ANTHROPIC_AUTH_TOKEN=sk-xxx
-#       （或在配置中使用 api_key_file 指向你的密钥文件）
+# 3) 外部 API Key（可选）：默认本地 InfiniLM 推理不需要任何 Key。
+#    仅当切换到 API 配置时需要：
+#    a. 百炼 qwen3.8（configs/llm_dashscope.yaml）：../007_agent_env/api.txt 或 DASHSCOPE_API_KEY
+#    b. DeepSeek（configs/llm_deepseek.yaml）：ANTHROPIC_AUTH_TOKEN 或 api_key_file
 
 # 4) 一键安装并构建 + 生成黄金基线与性能基线（所有运行环境产物都在项目外的 ../007_agent_env）
 PLATFORM=nvidia bash scripts/install.sh --with-baseline
 #    install.sh 会：克隆 InfiniLM（默认固定提交 1510c26，可用 INFINILM_COMMIT 覆盖）及子模块
 #    -> 创建 .venv 并安装 pybind11 3.0.4 -> 构建 InfiniCore 栈 -> 构建 InfiniLM
+#    -> 安装推理服务依赖（fastapi/uvicorn/jsonschema）-> 确认 Qwen3.5-27B 模型权重
 #    -> 运行 baseline（黄金输出 memory/golden.json + 性能基线 memory/baseline.json / best.json）
 
 # 5) 运行 Agent / 仅分析 / 查看状态
-python3 -m agent run --llm configs/llm_deepseek.yaml --run-id run_001 --max-llm-calls 80
+#    默认 configs/llm.yaml：自动启动本地 InfiniLM 推理服务（Qwen3.5-27B），运行结束自动关闭
+python3 -m agent run --run-id run_001 --max-llm-calls 80
 python3 -m agent analyze --run-id analyze_001
 python3 -m agent status
 ```
@@ -95,17 +100,18 @@ python3 -m agent status
 # 2b. 仅做细粒度 profile + 确定性瓶颈诊断（不调用 LLM，输出 recommendations.json）
 python3 -m agent analyze --run-id analyze_001
 
-# 3. 运行 Agent（百炼 qwen3.8-27b）
-bash scripts/run_agent.sh --max-llm-calls 60 --max-tool-calls 200 --max-wall-minutes 60 --budget-cny 8
+# 3. 运行 Agent（本地 InfiniLM + Qwen3.5-27B，自动拉起/复用/关闭推理服务）
+bash scripts/run_agent.sh --max-llm-calls 60 --max-tool-calls 200 --max-wall-minutes 60
 
-# 3b. 临时切换到 DeepSeek（Anthropic 兼容接口，凭据来自环境变量 ANTHROPIC_*）
+# 3b. 可选：切换到外部 API 配置
 python3 -m agent run --llm configs/llm_deepseek.yaml --run-id run_ds --max-llm-calls 80 --max-wall-minutes 90
+python3 -m agent run --llm configs/llm_dashscope.yaml --run-id run_ds2 --max-llm-calls 80 --max-wall-minutes 90
 
 # 4. 查看报告
 cat runs/<run_id>/report.md
 
 # 单元测试（不依赖 GPU / API）
-python3 -m pytest tests/test_unit.py -q
+python3 -m pytest tests -q
 ```
 
 ## 实验协议（工具）
@@ -157,9 +163,26 @@ python3 -m pytest tests/test_unit.py -q
 `scripts/build_stack.sh` 按 `PLATFORM` 选择各后端的 CMake 开关（已实现 `nvidia`，预留 `metax`/`cpu`）。
 新增平台只需增加一个 profile 与对应的构建开关，Agent 代码无需改动。
 
+## 本地 LLM 部署（Agent 推理模型）
+
+- 模型：`Qwen/Qwen3.5-27B`（ModelScope，`model_type: qwen3_5`，约 55.6 GB BF16），默认下载到 `/data/models/Qwen3.5-27B`。
+  `scripts/install.sh` 调用 `scripts/download_model.py` 下载（纯标准库，支持断点续传、多线程、size+sha256 校验、磁盘空间预检；目录完整时直接跳过，不访问网络）。
+- 服务：`python3 -m agent run` 首次调用 LLM 时，`LocalInfiniLMClient` 会检查 `http://<host>:<port>/health`；
+  若没有运行中的服务，就用 `local.python` 启动 `python -m infinilm.server.inference_server`（模型 `local.model_path`，
+  `--tool-call-parser qwen3_coder`，`--disable-prefix-caching`，静态 KV cache），等待健康后通过 OpenAI Chat Completions + tools 调用；
+  运行结束自动停止由它启动的服务，已有外部服务则复用（日志：`{env_root}/logs/infinilm_llm_server.log`）。
+- 平台环境：`configs/llm.yaml` 的 `local.python/device/cwd/env` 默认继承当前激活平台 profile
+  （例如 Mars 的 `HPCC_PATH`/`LD_LIBRARY_PATH`/`INFINI_ROOT`，NVIDIA 的 `CUDA_VISIBLE_DEVICES`），
+  也可在 `local.platforms.<platform>` 中按平台覆盖。
+- Qwen3.5 的 chat template 支持 `enable_thinking`，`configs/llm.yaml` 通过 `extra_body.chat_template_kwargs.enable_thinking: false`
+  在 Agent 循环中关闭思考模式（更快、避免思考 token 占满输出预算）。
+- 如需改用小模型本地测试（例如 4090 上验证闭环）：复制一份 `configs/llm.yaml`，把 `model` 改为
+  `/data/models/Qwen3-0.6B`、`local.tool_call_parser` 改为 `hermes`、并调小 `local.max_cache_len` 即可。
+
 ## 配置
 
-- `configs/task.yaml`：`env_root`、目标 `goal`、`constraints`、模型、bench profiles、门禁阈值、预算（LLM 调用数/工具调用数/时长）
-- `configs/llm.yaml`：百炼 OpenAI 兼容接口（base_url / model / 温度 / 计价 / `budget_cny` / API Key 文件 `{env_root}/api.txt`）
-- `configs/llm_deepseek.yaml`：DeepSeek Anthropic 兼容接口（`api_key_env: ANTHROPIC_AUTH_TOKEN`）
-- LLM 网关按 `provider` 字段选择客户端：`anthropic` → Anthropic Messages API；其他 → OpenAI Chat Completions
+- `configs/task.yaml`：`env_root`、目标 `goal`、`constraints`、被优化任务模型 `model`、bench profiles、门禁阈值、预算（LLM 调用数/工具调用数/时长）
+- `configs/llm.yaml`：默认本地 InfiniLM 推理服务（`provider: infinilm-local`、模型路径、host/port、`extra_body`、`local` 服务启动参数）
+- `configs/llm_dashscope.yaml`：可选百炼 OpenAI 兼容接口（`provider: dashscope`，API Key 文件 `{env_root}/api.txt`）
+- `configs/llm_deepseek.yaml`：可选 DeepSeek Anthropic 兼容接口（`provider: anthropic`，`api_key_env: ANTHROPIC_AUTH_TOKEN`）
+- LLM 网关按 `provider` 字段选择客户端：`infinilm-local`/`local` → 本地 InfiniLM 服务（自动拉起）；`anthropic` → Anthropic Messages API；其他 → OpenAI Chat Completions

@@ -8,7 +8,7 @@ import sys
 import time
 from pathlib import Path
 
-from .config import PROJECT_ROOT, LlmConfig, load_task_config
+from .config import PROJECT_ROOT, LlmConfig, apply_platform_to_llm_config, load_task_config
 from .context import AgentContext, format_metrics_table, new_state
 from .experiment import ExperimentManager, ExperimentError
 from .llm import create_llm_client
@@ -25,6 +25,7 @@ def _load_common(args):
         project_root,
         env_root=task.env_root,
     )
+    apply_platform_to_llm_config(llm_cfg, task.platform, task.repo_path)
     if args.model:
         task.model = args.model
     if args.goal:

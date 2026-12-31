@@ -14,7 +14,11 @@
 #   └── api.txt          API key (optional, secret)
 #
 # Usage:
-#   PLATFORM=nvidia bash scripts/install.sh [--skip-stack] [--with-baseline]
+#   PLATFORM=nvidia bash scripts/install.sh [--skip-stack] [--skip-model] [--model-dir DIR] [--with-baseline]
+#
+# The agent's local LLM (Qwen3.5-27B served by the cloned InfiniLM) is
+# downloaded from ModelScope into /data/models/Qwen3.5-27B when missing
+# (override with $AGENT_MODEL_DIR or --model-dir; skip with --skip-model).
 set -euo pipefail
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -25,14 +29,20 @@ INFINILM_REPO_URL="${INFINILM_REPO_URL:-https://github.com/InfiniTensor/InfiniLM
 INFINILM_BRANCH="${INFINILM_BRANCH:-main}"
 # Pinned upstream commit used for the baseline (override with INFINILM_COMMIT=""). If empty, clone branch HEAD.
 INFINILM_COMMIT="${INFINILM_COMMIT-1510c26127cefce87056cab15386e75e135e4aad}"
+MODEL_DIR="${AGENT_MODEL_DIR:-/data/models/Qwen3.5-27B}"
+MODEL_REPO_ID="${AGENT_MODEL_REPO_ID:-Qwen/Qwen3.5-27B}"
 SKIP_STACK=0
+SKIP_MODEL=0
 WITH_BASELINE=0
-for arg in "$@"; do
-  case "$arg" in
+while [ $# -gt 0 ]; do
+  case "$1" in
     --skip-stack) SKIP_STACK=1 ;;
+    --skip-model) SKIP_MODEL=1 ;;
+    --model-dir) shift; [ $# -gt 0 ] || { echo "--model-dir needs a path" >&2; exit 2; }; MODEL_DIR="$1" ;;
     --with-baseline) WITH_BASELINE=1 ;;
-    *) echo "unknown option: $arg" >&2; exit 2 ;;
+    *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
+  shift
 done
 export AGENT_ENV_ROOT="$ENV_ROOT"
 
@@ -197,14 +207,31 @@ PROJECT_ROOT="$PROJECT_ROOT" ENV_ROOT="$ENV_ROOT" WORKSPACE="$ENV_ROOT/InfiniLM"
   VENV_PYTHON="$VENV_PYTHON" INFINI_ROOT="$STACK_PREFIX" \
   bash "$PROJECT_ROOT/scripts/build_infinilm.sh"
 
-# ---------------------------------------------------------------- 6. smoke check
-log "smoke check: import infinilm"
-"$VENV_PYTHON" -c "import infinilm, sys; print('[install] infinilm OK:', infinilm.__file__)"
+# ---------------------------------------------------------------- 6. local LLM server deps + model
+if ! "$VENV_PYTHON" -c 'import fastapi, uvicorn, jsonschema' >/dev/null 2>&1; then
+  log "installing InfiniLM inference-server dependencies (fastapi, uvicorn, jsonschema) into venv"
+  "$VENV_PYTHON" -m pip install --disable-pip-version-check -q fastapi uvicorn 'jsonschema>=4.18'
+fi
+if [ "$SKIP_MODEL" -eq 0 ]; then
+  log "ensuring local LLM model $MODEL_REPO_ID at $MODEL_DIR (skipped if already complete)"
+  "$VENV_PYTHON" "$PROJECT_ROOT/scripts/download_model.py" --repo-id "$MODEL_REPO_ID" --local-dir "$MODEL_DIR"
+else
+  log "skipping local LLM model download (--skip-model); agent expects weights at $MODEL_DIR"
+fi
 
-# ---------------------------------------------------------------- 7. optional baseline
+# ---------------------------------------------------------------- 7. smoke check
+log "smoke check: import infinilm + local server deps"
+"$VENV_PYTHON" -c "import infinilm, fastapi, uvicorn, jsonschema; print('[install] infinilm OK:', infinilm.__file__)"
+if [ -d "$MODEL_DIR" ]; then
+  log "local LLM model dir: $MODEL_DIR"
+else
+  log "WARNING: local LLM model dir not found: $MODEL_DIR (agent run will fail until it is downloaded)"
+fi
+
+# ---------------------------------------------------------------- 8. optional baseline
 if [ "$WITH_BASELINE" -eq 1 ]; then
   log "measuring baseline (golden outputs + performance)"
   (cd "$PROJECT_ROOT" && python3 -m agent baseline)
 fi
 
-log "DONE"
+log "DONE (local LLM: Qwen3.5-27B via cloned InfiniLM; run: python3 -m agent run)"

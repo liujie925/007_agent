@@ -39,7 +39,7 @@ def build_system_prompt(ctx: AgentContext) -> str:
 - 基准 profile:
 {profiles_desc}
 - 门禁参数: {json.dumps(task.gates, ensure_ascii=False)}
-- 预算: 最多 {budget.get('max_llm_calls')} 次 LLM 调用、{budget.get('max_tool_calls')} 次工具调用、外部 API 费用上限 ¥{ctx.llm_cfg.budget_cny}、总时长约 {budget.get('max_wall_minutes')} 分钟。
+- 预算: 最多 {budget.get('max_llm_calls')} 次 LLM 调用、{budget.get('max_tool_calls')} 次工具调用、费用预算上限 ¥{ctx.llm_cfg.budget_cny}、总时长约 {budget.get('max_wall_minutes')} 分钟。
 - 活跃实验: {exp_desc}
 - 当前最优 ({state['best_ref']} @ {state['best_commit'][:10]}):
 {format_metrics_table(state.get('best_metrics') or {})}

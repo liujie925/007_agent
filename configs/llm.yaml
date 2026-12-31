@@ -1,18 +1,49 @@
-# LLM gateway configuration (OpenAI-compatible Chat Completions).
-# The API key is resolved in this order: environment variable -> api_key_file.
-provider: dashscope
-base_url: https://dashscope.aliyuncs.com/compatible-mode/v1
-model: qwen3.8-27b
-api_key_env: DASHSCOPE_API_KEY
-api_key_file: "{env_root}/api.txt"
+# LLM gateway configuration: local deployment with the cloned InfiniLM.
+#
+# The agent starts the InfiniLM OpenAI-compatible inference server on first use
+# (or reuses one already listening on host:port), serves Qwen3.5-27B from
+# `model_path`, and stops the server it started when the run ends.
+# `scripts/install.sh` downloads the model from ModelScope to model_path when
+# it is missing (override with AGENT_MODEL_DIR / --model-dir / --skip-model).
+provider: infinilm-local
+model: /data/models/Qwen3.5-27B
+host: 127.0.0.1
+port: 18000
 temperature: 0.2
 max_tokens: 4096
-timeout_s: 180
-max_retries: 3
-# List price (CNY per million tokens) used for budget tracking.
+timeout_s: 1200          # local 27B prefill/decode can take a while
+max_retries: 1
+# Local inference has no API cost (pricing is zero); keep a large sentinel budget.
 pricing_cny_per_mtok:
-  input: 3.0
-  cached_input: 0.6
-  output: 12.0
-# Hard cost budget for one agent run.
-budget_cny: 10.0
+  input: 0.0
+  cached_input: 0.0
+  output: 0.0
+budget_cny: 1000.0
+# Qwen3.5's chat template supports enable_thinking; turn it off for the agent
+# loop so tool-calling turns stay fast and thinking tokens do not eat the
+# output budget.
+extra_body:
+  chat_template_kwargs:
+    enable_thinking: false
+
+local:
+  # python / device / cwd / env are inherited from the active platform profile
+  # (configs/platforms/<platform>.yaml) unless overridden here.
+  python: "{env_root}/.venv/bin/python"
+  tp: 1
+  dtype: bfloat16
+  tool_call_parser: qwen3_coder    # Qwen3.5 native XML tool-call format
+  max_batch_size: 1
+  max_cache_len: 32768             # static KV cache capacity (tokens): prompt + max_tokens
+  max_new_tokens: 4096
+  # Qwen3.5 is a hybrid linear-attention model; the static scheduler does not
+  # restore recurrent state on prefix hits, so prefix caching must stay off
+  # (upstream docs: recurrent Qwen3.5 configurations require prefix caching disabled).
+  disable_prefix_caching: true
+  startup_timeout_s: 1800
+  log_file: "{env_root}/logs/infinilm_llm_server.log"
+  # Optional per-platform overrides, e.g.:
+  # platforms:
+  #   mars:
+  #     tp: 2
+  #     extra_args: ["--weight-load-mode", "sync"]
