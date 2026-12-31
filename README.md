@@ -73,7 +73,7 @@ git clone https://github.com/liujie925/007_agent.git && cd 007_agent
 #    b. DeepSeek（configs/llm_deepseek.yaml）：ANTHROPIC_AUTH_TOKEN 或 api_key_file
 
 # 4) 一键安装并构建 + 生成黄金基线与性能基线（所有运行环境产物都在项目外的 ../007_agent_env）
-PLATFORM=nvidia bash scripts/install.sh --with-baseline
+PLATFORM=metax bash scripts/install.sh --with-baseline
 #    install.sh 会：克隆 InfiniLM（默认固定提交 1510c26，可用 INFINILM_COMMIT 覆盖）及子模块
 #    -> 创建 .venv 并安装 pybind11 3.0.4 -> 构建 InfiniCore 栈 -> 构建 InfiniLM
 #    -> 安装推理服务依赖（fastapi/uvicorn/jsonschema）-> 确认 Qwen3.5-27B 模型权重
@@ -92,8 +92,10 @@ python3 -m agent status
 
 ```bash
 # 1. 一键安装并构建（在 $env_root 中克隆/构建 InfiniLM，构建 InfiniCore 栈与 venv）
-PLATFORM=nvidia bash scripts/install.sh --with-baseline
-
+# cd /data/project/007_agent && git pull && git log --oneline -1  拉取最新版本
+# PLATFORM=nvidia bash scripts/install.sh --with-baseline
+# PLATFORM=metax bash scripts/install.sh --with-baseline
+PLATFORM=mars bash scripts/install.sh --with-baseline
 # 2. 查看状态
 python3 -m agent status
 
