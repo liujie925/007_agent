@@ -56,7 +56,7 @@ command -v python3 >/dev/null 2>&1 || { echo "[install] missing python3" >&2; ex
 if [ "$PLATFORM" = "nvidia" ]; then
   [ -d /usr/local/cuda ] || echo "[install] warning: /usr/local/cuda not found (needed to build the NVIDIA stack)" >&2
 fi
-log "project_root=$PROJECT_ROOT env_root=$ENV_ROOT platform=$PLATFORM"
+log "project_root=$PROJECT_ROOT env_root=$ENV_ROOT platform=$PLATFORM stack_prefix=$STACK_PREFIX"
 mkdir -p "$ENV_ROOT" "$ENV_ROOT/logs"
 
 # ---------------------------------------------------------------- 2. InfiniLM checkout

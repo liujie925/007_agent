@@ -1,3 +1,18 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 127e2c9..3ed371e 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -226,6 +226,10 @@ if(WITH_MOORE)
+     set(CMAKE_C_COMPILER "${CMAKE_CURRENT_SOURCE_DIR}/scripts/mcc_wrapper.sh")
+     set(CMAKE_CXX_COMPILER "${CMAKE_CURRENT_SOURCE_DIR}/scripts/mcc_wrapper.sh")
+ endif()
++if(WITH_MARS)
++    set(CMAKE_C_COMPILER "${CMAKE_CURRENT_SOURCE_DIR}/scripts/htcc_wrapper.sh")
++    set(CMAKE_CXX_COMPILER "${CMAKE_CURRENT_SOURCE_DIR}/scripts/htcc_wrapper.sh")
++endif()
+ enable_language(CXX)
+ 
+ if(BUILD_NVIDIA_FLASH_INFERENCE AND NOT WITH_NVIDIA)
 diff --git a/src/native/cuda/mars/ops/argmax/kernel.h b/src/native/cuda/mars/ops/argmax/kernel.h
 new file mode 100644
 index 0000000..0015dd4
