@@ -191,13 +191,37 @@ if ! "$VENV_PYTHON" -c 'import pybind11; assert pybind11.__version__ == "3.0.4"'
 fi
 
 # ---------------------------------------------------------------- 4. InfiniCore stack
+stack_fingerprint() {
+  {
+    echo "platform=$PLATFORM"
+    echo "build_stack=$(sha256sum "$PROJECT_ROOT/scripts/build_stack.sh" 2>/dev/null | cut -d' ' -f1)"
+    echo "ops_profile=$(sha256sum "$PROJECT_ROOT/configs/ops/${PLATFORM}_infinilm.json" 2>/dev/null | cut -d' ' -f1)"
+    echo "ops_patch=$(sha256sum "$PROJECT_ROOT/patches/infiniops_mars_extra_ops.patch" 2>/dev/null | cut -d' ' -f1)"
+    for sub in "$ENV_ROOT/InfiniLM/third_party/InfiniCore" \
+               "$ENV_ROOT/InfiniLM/third_party/InfiniCore/submodules/InfiniRT" \
+               "$ENV_ROOT/InfiniLM/third_party/InfiniCore/submodules/InfiniOps" \
+               "$ENV_ROOT/InfiniLM/third_party/InfiniCore/submodules/InfiniCCL"; do
+      echo "$(basename "$sub")=$(git -C "$sub" rev-parse HEAD 2>/dev/null || echo unknown)"
+    done
+    echo "ops_diff=$(git -C "$ENV_ROOT/InfiniLM/third_party/InfiniCore/submodules/InfiniOps" diff HEAD 2>/dev/null | sha256sum | cut -d' ' -f1)"
+    echo "rt_diff=$(git -C "$ENV_ROOT/InfiniLM/third_party/InfiniCore/submodules/InfiniRT" diff HEAD 2>/dev/null | sha256sum | cut -d' ' -f1)"
+  } | sha256sum | awk '{print $1}'
+}
+STACK_FP_FILE="$STACK_PREFIX/.stack_fingerprint"
 if [ "$SKIP_STACK" -eq 0 ]; then
-  if [ -f "$STACK_PREFIX/lib/libinfiniops.so" ] && [ -f "$STACK_PREFIX/lib/libinfinirt.so" ] && [ -f "$STACK_PREFIX/lib/libinfiniccl.so" ]; then
-    log "InfiniCore stack already installed at $STACK_PREFIX (use --skip-stack to skip this check)"
+  STACK_FP="$(stack_fingerprint)"
+  if [ -f "$STACK_PREFIX/lib/libinfiniops.so" ] && [ -f "$STACK_PREFIX/lib/libinfinirt.so" ] && [ -f "$STACK_PREFIX/lib/libinfiniccl.so" ] \
+     && [ -f "$STACK_FP_FILE" ] && [ "$(cat "$STACK_FP_FILE" 2>/dev/null)" = "$STACK_FP" ]; then
+    log "InfiniCore stack already installed at $STACK_PREFIX (fingerprint unchanged)"
   else
-    log "building InfiniCore stack into $STACK_PREFIX"
+    if [ -f "$STACK_PREFIX/lib/libinfiniops.so" ]; then
+      log "InfiniCore stack at $STACK_PREFIX is stale (ops profile/patch/submodule changed); rebuilding"
+    else
+      log "building InfiniCore stack into $STACK_PREFIX"
+    fi
     ENV_ROOT="$ENV_ROOT" PLATFORM="$PLATFORM" INFINI_ROOT="$STACK_PREFIX" \
       bash "$PROJECT_ROOT/scripts/build_stack.sh" all
+    printf '%s\n' "$STACK_FP" > "$STACK_FP_FILE"
   fi
 fi
 

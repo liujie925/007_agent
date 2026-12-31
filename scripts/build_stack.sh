@@ -54,7 +54,7 @@ case "$PLATFORM" in
     CCL_FLAGS=(-DWITH_CPU=ON)
     ;;
   *)
-    echo "Unknown PLATFORM=$PLATFORM (supported: nvidia, metax, cpu)" >&2
+    echo "Unknown PLATFORM=$PLATFORM (supported: nvidia, metax, mars, cpu)" >&2
     exit 2
     ;;
 esac

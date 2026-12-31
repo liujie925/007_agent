@@ -25,6 +25,144 @@ index 0000000..0015dd4
 +}  // namespace infini::ops
 +
 +#endif
+diff --git a/src/native/cuda/mars/ops/causal_conv1d/kernel.h b/src/native/cuda/mars/ops/causal_conv1d/kernel.h
+new file mode 100644
+index 0000000..981419b
+--- /dev/null
++++ b/src/native/cuda/mars/ops/causal_conv1d/kernel.h
+@@ -0,0 +1,21 @@
++#ifndef INFINI_OPS_MARS_CAUSAL_CONV1D_KERNEL_H_
++#define INFINI_OPS_MARS_CAUSAL_CONV1D_KERNEL_H_
++
++#include "native/cuda/mars/caster.cuh"
++#include "native/cuda/mars/runtime_.h"
++#include "native/cuda/ops/causal_conv1d/kernel.h"
++
++namespace infini::ops {
++
++// Mars provider for the shared CUDA causal-conv1d kernel (Qwen3.5 linear
++// attention layers).
++template <>
++class Operator<CausalConv1d, Device::Type::kMars>
++    : public CudaCausalConv1d<Runtime<Device::Type::kMars>> {
++ public:
++  using CudaCausalConv1d<Runtime<Device::Type::kMars>>::CudaCausalConv1d;
++};
++
++}  // namespace infini::ops
++
++#endif
+diff --git a/src/native/cuda/mars/ops/chunk_gated_delta_rule/kernel.h b/src/native/cuda/mars/ops/chunk_gated_delta_rule/kernel.h
+new file mode 100644
+index 0000000..ce5549b
+--- /dev/null
++++ b/src/native/cuda/mars/ops/chunk_gated_delta_rule/kernel.h
+@@ -0,0 +1,21 @@
++#ifndef INFINI_OPS_MARS_CHUNK_GATED_DELTA_RULE_KERNEL_H_
++#define INFINI_OPS_MARS_CHUNK_GATED_DELTA_RULE_KERNEL_H_
++
++#include "native/cuda/mars/caster.cuh"
++#include "native/cuda/mars/runtime_.h"
++#include "native/cuda/ops/chunk_gated_delta_rule/kernel.h"
++
++namespace infini::ops {
++
++// Mars provider for the shared CUDA chunked-prefill gated-delta-rule kernel.
++template <>
++class Operator<ChunkGatedDeltaRule, Device::Type::kMars>
++    : public CudaChunkGatedDeltaRule<Runtime<Device::Type::kMars>> {
++ public:
++  using CudaChunkGatedDeltaRule<
++      Runtime<Device::Type::kMars>>::CudaChunkGatedDeltaRule;
++};
++
++}  // namespace infini::ops
++
++#endif
+diff --git a/src/native/cuda/mars/ops/fused_gated_delta_net_gating/kernel.h b/src/native/cuda/mars/ops/fused_gated_delta_net_gating/kernel.h
+new file mode 100644
+index 0000000..a8d7037
+--- /dev/null
++++ b/src/native/cuda/mars/ops/fused_gated_delta_net_gating/kernel.h
+@@ -0,0 +1,21 @@
++#ifndef INFINI_OPS_MARS_FUSED_GATED_DELTA_NET_GATING_KERNEL_H_
++#define INFINI_OPS_MARS_FUSED_GATED_DELTA_NET_GATING_KERNEL_H_
++
++#include "native/cuda/mars/caster.cuh"
++#include "native/cuda/mars/runtime_.h"
++#include "native/cuda/ops/fused_gated_delta_net_gating/kernel.h"
++
++namespace infini::ops {
++
++// Mars provider for the shared CUDA fused gated-delta-net gating kernel.
++template <>
++class Operator<FusedGatedDeltaNetGating, Device::Type::kMars>
++    : public CudaFusedGatedDeltaNetGating<Runtime<Device::Type::kMars>> {
++ public:
++  using CudaFusedGatedDeltaNetGating<
++      Runtime<Device::Type::kMars>>::CudaFusedGatedDeltaNetGating;
++};
++
++}  // namespace infini::ops
++
++#endif
+diff --git a/src/native/cuda/mars/ops/mrope/kernel.h b/src/native/cuda/mars/ops/mrope/kernel.h
+new file mode 100644
+index 0000000..4da65b1
+--- /dev/null
++++ b/src/native/cuda/mars/ops/mrope/kernel.h
+@@ -0,0 +1,23 @@
++#ifndef INFINI_OPS_MARS_MROPE_KERNEL_H_
++#define INFINI_OPS_MARS_MROPE_KERNEL_H_
++
++#include <utility>
++
++#include "native/cuda/mars/caster.cuh"
++#include "native/cuda/mars/runtime_.h"
++#include "native/cuda/ops/mrope/kernel.h"
++
++namespace infini::ops {
++
++// Mars provider for the shared CUDA multimodal RoPE kernel (Qwen3.5 full
++// attention layers use MRoPE).
++template <>
++class Operator<Mrope, Device::Type::kMars>
++    : public CudaMrope<Runtime<Device::Type::kMars>> {
++ public:
++  using CudaMrope<Runtime<Device::Type::kMars>>::CudaMrope;
++};
++
++}  // namespace infini::ops
++
++#endif
+diff --git a/src/native/cuda/mars/ops/recurrent_gated_delta_rule/kernel.h b/src/native/cuda/mars/ops/recurrent_gated_delta_rule/kernel.h
+new file mode 100644
+index 0000000..e21d937
+--- /dev/null
++++ b/src/native/cuda/mars/ops/recurrent_gated_delta_rule/kernel.h
+@@ -0,0 +1,22 @@
++#ifndef INFINI_OPS_MARS_RECURRENT_GATED_DELTA_RULE_KERNEL_H_
++#define INFINI_OPS_MARS_RECURRENT_GATED_DELTA_RULE_KERNEL_H_
++
++#include "native/cuda/mars/caster.cuh"
++#include "native/cuda/mars/runtime_.h"
++#include "native/cuda/ops/recurrent_gated_delta_rule/kernel.h"
++
++namespace infini::ops {
++
++// Mars provider for the shared CUDA single-token decode gated-delta-rule
++// kernel.
++template <>
++class Operator<RecurrentGatedDeltaRule, Device::Type::kMars>
++    : public CudaRecurrentGatedDeltaRule<Runtime<Device::Type::kMars>> {
++ public:
++  using CudaRecurrentGatedDeltaRule<
++      Runtime<Device::Type::kMars>>::CudaRecurrentGatedDeltaRule;
++};
++
++}  // namespace infini::ops
++
++#endif
 diff --git a/src/native/cuda/mars/ops/tril/kernel.h b/src/native/cuda/mars/ops/tril/kernel.h
 new file mode 100644
 index 0000000..e9a4814

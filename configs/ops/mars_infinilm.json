@@ -12,10 +12,10 @@
     "public_api_only": true
   },
   "causal_conv1d": {
-    "public_api_only": true
+    "implementations": "all"
   },
   "chunk_gated_delta_rule": {
-    "public_api_only": true
+    "implementations": "all"
   },
   "clover_block_conv1d": {
     "public_api_only": true
@@ -60,7 +60,7 @@
     "implementations": "all"
   },
   "fused_gated_delta_net_gating": {
-    "public_api_only": true
+    "implementations": "all"
   },
   "fused_qk_norm": {
     "public_api_only": true
@@ -99,7 +99,7 @@
     "public_api_only": true
   },
   "mrope": {
-    "public_api_only": true
+    "implementations": "all"
   },
   "mul": {
     "implementations": "all"
@@ -120,7 +120,7 @@
     "public_api_only": true
   },
   "recurrent_gated_delta_rule": {
-    "public_api_only": true
+    "implementations": "all"
   },
   "relu": {
     "implementations": "all"
